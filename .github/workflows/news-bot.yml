@@ -1,0 +1,44 @@
+name: news-bot
+
+on:
+  # ההפעלה הרגילה: cron-job.org כל 15 דקות. זה גיבוי (התזמון של GitHub מאחר לפעמים).
+  # במאגר ציבורי אין הגבלת דקות.
+  schedule:
+    - cron: "7,37 4-21 * * 0-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write             # כדי לשמור את seen.json
+
+concurrency:
+  group: news-bot
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check news and send to Telegram
+        run: python news_bot.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COMPANIES: ${{ secrets.COMPANIES }}
+
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name "news-bot"
+          git config user.email "news-bot@users.noreply.github.com"
+          git add seen.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -q -m "update state" && git push -q)
